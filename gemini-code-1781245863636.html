@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Wifi Data Saver</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; text-align: center; background-color: #f4f7f6; margin: 0; padding: 20px; }
+        .card { background: white; padding: 20px; border-radius: 15px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); max-width: 400px; margin: 20px auto; }
+        button { padding: 12px 24px; font-size: 16px; margin: 10px; cursor: pointer; border: none; border-radius: 25px; font-weight: bold; transition: 0.3s; }
+        .login-btn { background-color: #4285F4; color: white; }
+        .save-btn { background-color: #2ecc71; color: white; width: 80%; }
+        .use-btn { background-color: #e67e22; color: white; width: 80%; }
+        .logout-btn { background-color: #e74c3c; color: white; font-size: 12px; padding: 5px 10px; }
+        .data-display { font-size: 32px; color: #2c3e50; font-weight: bold; margin: 20px 0; }
+        .profile img { border-radius: 50%; width: 60px; height: 60px; }
+        #app-section { display: none; }
+    </style>
+</head>
+<body>
+
+    <h2>📶 Wifi Data Saver Bank</h2>
+
+    <!-- SECTION 1: LOGIN -->
+    <div id="login-section" class="card">
+        <h3>Please Login to Access your Data Bank</h3>
+        <button class="login-btn" id="login-btn">Login with Google</button>
+    </div>
+
+    <!-- SECTION 2: MAIN APP -->
+    <div id="app-section" class="card">
+        <div class="profile" style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #eee; padding-bottom: 10px;">
+            <div style="display: flex; align-items: center; gap: 10px;">
+                <img id="user-pic" src="" alt="User">
+                <span id="user-name" style="font-weight: bold;"></span>
+            </div>
+            <button class="logout-btn" id="logout-btn">Logout</button>
+        </div>
+
+        <h3>Your Saved Data Balance</h3>
+        <!-- Yahan saved data dikhega -->
+        <div class="data-display"><span id="data-balance">0</span> MB</div>
+
+        <hr>
+
+        <p>Connect to WiFi & Save your unused data</p>
+        <button class="save-btn" id="save-btn">📥 Save 500 MB From WiFi</button>
+        
+        <p>Use your saved data balance</p>
+        <button class="use-btn" id="use-btn">📤 Use 500 MB Data</button>
+    </div>
+
+    <!-- Firebase SDKs -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+        import { getAuth, signInWithPopup, GoogleAuthProvider, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+        import { getFirestore, doc, getDoc, setDoc, updateDoc, increment } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+        // Your Firebase Configuration
+        const firebaseConfig = {
+            apiKey: "AIzaSyCr7bbGJXz-3xeyM6gferrjS9oZhKJGcYo",
+            authDomain: "wifi-data-saver-21139.firebaseapp.com",
+            projectId: "wifi-data-saver-21139",
+            storageBucket: "wifi-data-saver-21139.firebasestorage.app",
+            messagingSenderId: "223402063197",
+            appId: "1:223402063197:web:4a3c9e24e5f83dbd3ce4b4",
+            measurementId: "G-DQTYJC6E39"
+        };
+
+        // Initialize Firebase & Services
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        const provider = new GoogleAuthProvider();
+
+        let currentUser = null;
+
+        // Auth State Monitor (Chek if user is already logged in)
+        onAuthStateChanged(auth, async (user) => {
+            if (user) {
+                currentUser = user;
+                document.getElementById('user-name').innerText = user.displayName;
+                document.getElementById('user-pic').src = user.photoURL;
+                
+                document.getElementById('login-section').style.display = 'none';
+                document.getElementById('app-section').style.display = 'block';
+
+                // Fetch data balance from Firestore
+                await loadUserData(user.uid);
+            } else {
+                document.getElementById('login-section').style.display = 'block';
+                document.getElementById('app-section').style.display = 'none';
+            }
+        });
+
+        // Load User Data Balance
+        async function loadUserData(uid) {
+            const docRef = doc(db, "users", uid);
+            const docSnap = await getDoc(docRef);
+
+            if (docSnap.exists()) {
+                document.getElementById('data-balance').innerText = docSnap.data().balance;
+            } else {
+                // Agar naya user hai toh database me zero data balance create karein
+                await setDoc(docRef, { balance: 0 });
+                document.getElementById('data-balance').innerText = 0;
+            }
+        }
+
+        // Login
+        document.getElementById('login-btn').addEventListener('click', () => {
+            signInWithPopup(auth, provider).catch(err => alert("Error: " + err.message));
+        });
+
+        // Logout
+        document.getElementById('logout-btn').addEventListener('click', () => {
+            signOut(auth);
+        });
+
+        // SAVE DATA BUTTON
+        document.getElementById('save-btn').addEventListener('click', async () => {
+            if(!currentUser) return;
+            const docRef = doc(db, "users", currentUser.uid);
+            
+            // Database me 500MB plus karein
+            await updateDoc(docRef, { balance: increment(500) });
+            await loadUserData(currentUser.uid);
+            alert("500 MB Saved successfully to your Virtual Bank!");
+        });
+
+        // USE DATA BUTTON
+        document.getElementById('use-btn').addEventListener('click', async () => {
+            if(!currentUser) return;
+            const docRef = doc(db, "users", currentUser.uid);
+            
+            // Pehle check karein balance hai ya nahi
+            const docSnap = await getDoc(docRef);
+            const currentBalance = docSnap.data().balance;
+
+            if(currentBalance >= 500) {
+                // Database se 500MB minus karein
+                await updateDoc(docRef, { balance: increment(-500) });
+                await loadUserData(currentUser.uid);
+                alert("500 MB Activated! (Simulation)");
+            } else {
+                alert("Insufficient Balance! Please save data first.");
+            }
+        });
+    </script>
+</body>
+</html>
